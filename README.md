@@ -1,93 +1,130 @@
-# compose-go-mongodb
+# Simplon Docker compose & Azure
 
+A small Go (Gin) web API backed by MongoDB. Used to practice orchestrating a
+multi-container app with Docker Compose, then scaling it behind a load
+balancer.
 
+The app exposes:
 
-## Getting started
+| Route          | What it does                                         |
+| -------------- | ---------------------------------------------------- |
+| `GET /`        | Inserts a document in MongoDB, returns its id + date |
+| `GET /ping`    | Returns `{"message": "pong"}`                        |
+| `GET /logs`    | Returns every document stored so far                 |
+| `GET /healthz` | Health check, returns `{"status": "healthy"}`        |
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## The two parts of this TP
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+This repo is split in two exercises. Each has its own brief and instructions:
 
-## Add your files
+- **[Part 1 : Understand Docker Compose](docs/part-1-compose.md)**
+  Write a `compose.yml` that runs the Go app and MongoDB together, with an
+  automatic rebuild on every `.go` change. App exposed on port `5000`.
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+- **[Part 2 : Scaling & Load Balancing](docs/part-2-Azure.md)**
+  Scale the app to several replicas with Compose, then put an `haproxy` load
+  balancer in front so traffic is spread across them. Bonus: TLS/HTTPS and
+  separate front-end / back-end networks.
 
+Do Part 1 first: Part 2 builds directly on the `compose.yml` you write there.
+
+## Prerequisites
+
+- Docker (with Compose v2)
+
+## Environment variables
+
+Copy the example file before running anything:
+
+```sh
+cp .env.example .env
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/simplon-tls-devops/compose-go-mongodb.git
-git branch -M main
-git push -uf origin main
+
+| Variable       | Meaning          | Default |
+| -------------- | ---------------- | ------- |
+| `MONGODB_HOST` | MongoDB hostname | `db`    |
+| `MONGODB_PORT` | MongoDB port     | `27017` |
+
+## Quick start
+
+```sh
+docker compose up --build
+curl http://localhost:5000/ping     # {"message":"pong"}
 ```
 
-## Integrate with your tools
+See each part's file for the full walkthrough.
 
-* [Set up project integrations](https://gitlab.com/simplon-tls-devops/compose-go-mongodb/-/settings/integrations)
+---
 
-## Collaborate with your team
+# PART 1
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Brief: **[Part 1: Understand Docker Compose](docs/part-1-compose.md)**
 
-## Test and Deploy
+## My Compose configuration
 
-Use the built-in continuous integration in GitLab.
+The `compose.yml` defines two services:
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+```yaml
+services:
+  app:
+    build: .
+    env_file: .env
+    ports:
+      - "5000:8080"
+    develop:
+      watch:
+        - path: .
+          action: rebuild
+  db:
+    image: mongo
+    command: ["mongod", "--port", "${MONGODB_PORT}"]
+```
 
-***
+**`app`** service:
 
-# Editing this README
+- `build: .` builds the image from the local `Dockerfile`.
+- `env_file: .env` loads the environment variables (`MONGODB_HOST`,
+  `MONGODB_PORT`).
+- `ports: "5000:8080"` maps host port `5000` to the container's `8080`, so the
+  API is reachable at `http://localhost:5000`.
+- `develop.watch` with `action: rebuild` rebuilds the image automatically on any
+  file change (this is what satisfies the "auto-build on `.go` change"
+  requirement).
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+**`db`** service:
 
-## Suggestions for a good README
+- `image: mongo` pulls the public MongoDB image (nothing to build).
+- `command` starts `mongod` on the port given by `${MONGODB_PORT}` from `.env`.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Compose puts both services on their **own private network**, so `app` reaches
+`db` by its service name (`db`), isolated from other containers on the machine.
 
-## Name
-Choose a self-explaining name for your project.
+## Testing the automatic rebuild (`docker compose watch`)
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+1. Start the stack in watch mode:
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+   ```sh
+   docker compose watch
+   ```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+2. Check the current response:
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+   ```sh
+   curl http://localhost:5000/ping
+   # {"message":"pong"}
+   ```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+3. Open `main.go` and edit **line 57**, change the `pong` message:
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+   ```go
+   c.JSON(200, gin.H{"message": "pong-updated"})
+   ```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+4. Save. Compose detects the change and **rebuilds the app automatically**.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+5. Call the route again, the new message proves the rebuild worked:
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+   ```sh
+   curl http://localhost:5000/ping
+   # {"message":"pong-updated"}
+   ```
