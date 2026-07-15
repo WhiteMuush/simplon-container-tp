@@ -1,40 +1,22 @@
 # Simplon Docker compose & Azure
 
-A small Go (Gin) web API backed by MongoDB. Used to practice orchestrating a
-multi-container app with Docker Compose, then scaling it behind a load
-balancer.
-
-The app exposes:
-
-| Route          | What it does                                         |
-| -------------- | ---------------------------------------------------- |
-| `GET /`        | Inserts a document in MongoDB, returns its id + date |
-| `GET /ping`    | Returns `{"message": "pong"}`                        |
-| `GET /logs`    | Returns every document stored so far                 |
-| `GET /healthz` | Health check, returns `{"status": "healthy"}`        |
+A small Go (Gin) web API backed by MongoDB, orchestrated with Docker Compose and
+scaled behind an haproxy load balancer.
 
 ## The two parts of this TP
 
-This repo is split in two exercises. Each has its own brief and instructions:
+The full briefs and explanations live in `docs/`:
 
-- **[Part 1 : Understand Docker Compose](docs/part-1-compose.md)**
-  Write a `compose.yml` that runs the Go app and MongoDB together, with an
-  automatic rebuild on every `.go` change. App exposed on port `5000`.
+- **[Part 1: Understand Docker Compose](docs/part-1-compose.md)**
+- **[Part 2: Scaling & Load Balancing](docs/part-2-Azure.md)**
 
-- **[Part 2 : Scaling & Load Balancing](docs/part-2-Azure.md)**
-  Scale the app to several replicas with Compose, then put an `haproxy` load
-  balancer in front so traffic is spread across them. Bonus: TLS/HTTPS and
-  separate front-end / back-end networks.
-
-Do Part 1 first: Part 2 builds directly on the `compose.yml` you write there.
+This README only lists what to run to make each part work.
 
 ## Prerequisites
 
 - Docker (with Compose v2)
 
-## Environment variables
-
-Copy the example file before running anything:
+## Setup
 
 ```sh
 cp .env.example .env
@@ -45,86 +27,69 @@ cp .env.example .env
 | `MONGODB_HOST` | MongoDB hostname | `db`    |
 | `MONGODB_PORT` | MongoDB port     | `27017` |
 
-## Quick start
+---
+
+# PART 1 Run docker compose
+
+Start the stack (app + MongoDB):
 
 ```sh
 docker compose up --build
+```
+
+Test:
+
+```sh
 curl http://localhost:5000/ping     # {"message":"pong"}
 ```
 
-See each part's file for the full walkthrough.
+### Live rebuild on file change
+
+```sh
+docker compose watch
+```
+
+Edit `main.go` line 57 (the `pong` message), save, then `curl` again to see the
+new response. Compose rebuilds the app automatically.
 
 ---
 
-# PART 1
+# PART 2 Run scaled behind the load balancer
 
-Brief: **[Part 1: Understand Docker Compose](docs/part-1-compose.md)**
+Requires `haproxy.cfg` (at the repo root) and the `lb` service in `compose.yml`.
 
-## My Compose configuration
+Start with 3 app replicas + haproxy:
 
-The `compose.yml` defines two services:
-
-```yaml
-services:
-  app:
-    build: .
-    env_file: .env
-    ports:
-      - "5000:8080"
-    develop:
-      watch:
-        - path: .
-          action: rebuild
-  db:
-    image: mongo
-    command: ["mongod", "--port", "${MONGODB_PORT}"]
+```sh
+docker compose up -d --scale app=3
 ```
 
-**`app`** service:
+Test through the load balancer:
 
-- `build: .` builds the image from the local `Dockerfile`.
-- `env_file: .env` loads the environment variables (`MONGODB_HOST`,
-  `MONGODB_PORT`).
-- `ports: "5000:8080"` maps host port `5000` to the container's `8080`, so the
-  API is reachable at `http://localhost:5000`.
-- `develop.watch` with `action: rebuild` rebuilds the image automatically on any
-  file change (this is what satisfies the "auto-build on `.go` change"
-  requirement).
+```sh
+curl http://localhost:5000/ping     # {"message":"pong"}
+```
 
-**`db`** service:
+Check the traffic is spread across the 3 replicas:
 
-- `image: mongo` pulls the public MongoDB image (nothing to build).
-- `command` starts `mongod` on the port given by `${MONGODB_PORT}` from `.env`.
+```sh
+for i in $(seq 1 12); do curl -s http://localhost:5000/ping > /dev/null; done
+for c in 1 2 3; do
+  echo "app-$c: $(docker logs simplon-compose-tp-app-$c 2>&1 | grep -c '"/ping"')"
+done
+```
 
-Compose puts both services on their **own private network**, so `app` reaches
-`db` by its service name (`db`), isolated from other containers on the machine.
+Counts should be roughly equal (e.g. 7 / 7 / 7).
 
-## Testing the automatic rebuild (`docker compose watch`)
+### Troubleshooting
 
-1. Start the stack in watch mode:
+- **`Connection reset by peer`**: the `lb` container is down. Check
+  `docker compose logs lb`.
+- **`Missing LF on last line`**: `haproxy.cfg` must end with a newline, or
+  haproxy refuses to start.
 
-   ```sh
-   docker compose watch
-   ```
+## Stop
 
-2. Check the current response:
-
-   ```sh
-   curl http://localhost:5000/ping
-   # {"message":"pong"}
-   ```
-
-3. Open `main.go` and edit **line 57**, change the `pong` message:
-
-   ```go
-   c.JSON(200, gin.H{"message": "pong-updated"})
-   ```
-
-4. Save. Compose detects the change and **rebuilds the app automatically**.
-
-5. Call the route again, the new message proves the rebuild worked:
-
-   ```sh
-   curl http://localhost:5000/ping
-   # {"message":"pong-updated"}
-   ```
+```sh
+docker compose down
+```
