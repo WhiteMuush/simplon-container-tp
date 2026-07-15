@@ -2,7 +2,7 @@
 main
 *.exe
 
-# Variables d'environnement (secrets)
+# Variables d'environnement
 .env
 
 # IDE
