@@ -1,4 +1,13 @@
 services:
+  db:
+    image: mongo
+    command: ["mongod", "--port", "${MONGODB_PORT}"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "${MONGODB_PORT}", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
   app:
     build: .
     env_file: .env
@@ -8,9 +17,9 @@ services:
       watch:
         - path: .
           action: rebuild
-  db:
-    image: mongo
-    command: ["mongod", "--port", "${MONGODB_PORT}"]
+    depends_on:
+      db :
+          condition: service_healthy
 
   lb:
     image: haproxy:2.9
