@@ -1,5 +1,11 @@
 # Simplon Docker compose & Azure
 
+![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+![Gin](https://img.shields.io/badge/Gin-1.12-008ECF?logo=gin&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
+![HAProxy](https://img.shields.io/badge/HAProxy-load%20balancer-106DA9?logo=haproxy&logoColor=white)
+
 A small Go (Gin) web API backed by MongoDB, orchestrated with Docker Compose and
 scaled behind an haproxy load balancer.
 
