@@ -1,0 +1,48 @@
+stages:
+  - lint
+  - build
+  - push
+
+variables:
+  # Reuse Go build/module cache between jobs
+  GOPATH: $CI_PROJECT_DIR/.go
+  # Image tag built once, reused by the push stage
+  IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+
+cache:
+  key: go-mod
+  paths:
+    - .go/pkg/mod/
+
+# Quality checks
+lint:
+  stage: lint
+  image: golang:1.26
+  script:
+    # Fail if any file is not gofmt-formatted
+    - test -z "$(gofmt -l .)" || (echo "Unformatted files:"; gofmt -l .; exit 1)
+    - go vet ./...
+
+# Build the Docker image
+docker-build:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - docker build -t "$IMAGE_TAG" .
+
+# Push the image to the GitLab Container Registry
+# Runs only on the default branch, after a successful build.
+docker-push:
+  stage: push
+  image: docker:27
+  services:
+    - docker:27-dind
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$IMAGE_TAG" -t "$CI_REGISTRY_IMAGE:latest" .
+    - docker push "$IMAGE_TAG"
+    - docker push "$CI_REGISTRY_IMAGE:latest"
