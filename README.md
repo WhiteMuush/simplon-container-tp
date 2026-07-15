@@ -3,15 +3,6 @@
 A small Go (Gin) web API backed by MongoDB, orchestrated with Docker Compose and
 scaled behind an haproxy load balancer.
 
-Routes:
-
-| Route          | What it does                                         |
-| -------------- | ---------------------------------------------------- |
-| `GET /`        | Inserts a document in MongoDB, returns its id + date |
-| `GET /ping`    | Returns `{"message": "pong"}`                        |
-| `GET /logs`    | Returns every document stored so far                 |
-| `GET /healthz` | Health check, returns `{"status": "healthy"}`        |
-
 ## The two parts of this TP
 
 The full briefs and explanations live in `docs/`:
@@ -38,7 +29,7 @@ cp .env.example .env
 
 ---
 
-# PART 1 — Run
+# PART 1 Run docker compose
 
 Start the stack (app + MongoDB):
 
@@ -63,7 +54,7 @@ new response. Compose rebuilds the app automatically.
 
 ---
 
-# PART 2 — Run scaled behind the load balancer
+# PART 2 Run scaled behind the load balancer
 
 Requires `haproxy.cfg` (at the repo root) and the `lb` service in `compose.yml`.
 
