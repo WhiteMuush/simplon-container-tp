@@ -4,6 +4,10 @@ services:
     env_file: .env
     ports:
       - "5000:8080"
+    develop:
+      watch:
+        - path: .
+          action: rebuild
   db:
     image: mongo
     command: ["mongod", "--port", "${MONGODB_PORT}"]
