@@ -52,11 +52,17 @@ func main() {
 
 	r.GET("/healthz", healthHandler)
 
+	r.GET("/ping", func(c *gin.Context) {
+		// For testing change pong message
+		c.JSON(200, gin.H{"message": "pong"})
+	})
+
 	r.GET("/logs", func(c *gin.Context) {
 		logsHandler(c, collection)
 	})
 
 	if err := r.Run(); err != nil {
 		log.Fatalf("failed to run server: %v", err)
+
 	}
 }

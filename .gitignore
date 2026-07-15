@@ -1,0 +1,17 @@
+# Binaire compilé
+main
+*.exe
+
+# Variables d'environnement
+.env
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
